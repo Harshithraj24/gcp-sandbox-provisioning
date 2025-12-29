@@ -225,6 +225,42 @@ gcloud builds submit --config=cloudbuild.yaml
 - Regional resources only
 - Auto-cleanup rules for storage buckets
 
+## Future Enhancements
+
+### Selective Sandbox Management
+Currently, the solution uses a `sandbox_count` parameter with `for_each` pattern that requires sequential numbering (sandbox-1, sandbox-2, etc.). Future enhancements could include:
+
+**Individual Sandbox Targeting:**
+```hcl
+# Future capability - target specific sandboxes
+terraform destroy -target='module.sandbox["sandbox-2"]'
+```
+
+**Challenges to Address:**
+- **Gap Management**: Deleting sandbox-2 creates gaps in numbering (sandbox-1, sandbox-3, sandbox-4)
+- **CIDR Reallocation**: VPC CIDR blocks (10.2.0.0/16) would need intelligent reassignment
+- **State Consistency**: Terraform state management with non-sequential resource keys
+
+**Potential Solutions:**
+1. **Named Sandboxes**: Replace numeric indexing with custom sandbox names
+   ```hcl
+   sandboxes = {
+     "dev-team-a"    = { vpc_cidr = "10.1.0.0/16" }
+     "dev-team-b"    = { vpc_cidr = "10.2.0.0/16" }
+     "testing-env"   = { vpc_cidr = "10.3.0.0/16" }
+   }
+   ```
+
+2. **CIDR Pool Management**: Implement CIDR allocation/deallocation logic
+3. **Separate Terraform Workspaces**: Individual state files per sandbox
+
+### Other Future Features
+- **Multi-region Support**: Deploy sandboxes across different GCP regions
+- **Resource Templating**: Configurable VM sizes and disk types per sandbox
+- **Automated Cleanup**: TTL-based sandbox expiration and cleanup
+- **Monitoring Integration**: Cloud Monitoring dashboards for sandbox metrics
+- **Cost Allocation**: Per-sandbox cost tracking and budgets
+
 ## Support
 
 For issues or questions:
