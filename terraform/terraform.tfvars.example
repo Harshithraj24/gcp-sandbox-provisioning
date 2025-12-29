@@ -1,0 +1,29 @@
+# GCP Sandbox Provisioning - Terraform Variables
+# Copy this file to terraform.tfvars and update with your values
+
+# Required: Your GCP Project ID
+project_id = "your-gcp-project-id"
+
+# GCP region for resource deployment
+region = "us-central1"
+
+# Number of sandbox environments to provision (1-100)
+sandbox_count = 3
+
+# Environment name (used in resource naming)
+environment = "dev"
+
+# Optional: Enable external IPs for VMs (default: false)
+# Uncomment to enable external IP addresses
+# enable_external_ip = true
+
+# Optional: Custom labels for all resources
+# labels = {
+#   team        = "platform"
+#   cost-center = "engineering"
+#   owner       = "devops-team"
+# }
+
+# Optional: VM configuration overrides
+# machine_type   = "e2-small"  # default: e2-micro
+# boot_disk_size = 30          # default: 20 GB

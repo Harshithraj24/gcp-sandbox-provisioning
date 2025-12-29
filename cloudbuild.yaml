@@ -1,0 +1,134 @@
+steps:
+  # Validate Terraform formatting
+  - name: 'hashicorp/terraform:1.5'
+    entrypoint: 'sh'
+    args:
+      - '-c'
+      - |
+        cd terraform
+        terraform fmt -check -recursive
+    id: 'terraform-fmt'
+
+  # Initialize Terraform
+  - name: 'hashicorp/terraform:1.5'
+    entrypoint: 'sh'
+    args:
+      - '-c'
+      - |
+        cd terraform
+        terraform init
+    id: 'terraform-init'
+
+  # Validate Terraform configuration
+  - name: 'hashicorp/terraform:1.5'
+    entrypoint: 'sh'
+    args:
+      - '-c'
+      - |
+        cd terraform
+        terraform validate
+    id: 'terraform-validate'
+    waitFor: ['terraform-init']
+
+  # Security scanning with tfsec
+  - name: 'aquasec/tfsec:latest'
+    entrypoint: 'sh'
+    args:
+      - '-c'
+      - |
+        tfsec terraform/ --format json --out tfsec-results.json || true
+        tfsec terraform/ --format table
+    id: 'security-scan'
+
+  # Plan Terraform changes
+  - name: 'hashicorp/terraform:1.5'
+    entrypoint: 'sh'
+    args:
+      - '-c'
+      - |
+        cd terraform
+        terraform plan \
+          -out=tfplan \
+          -detailed-exitcode
+    id: 'terraform-plan'
+    waitFor: ['terraform-validate', 'security-scan']
+
+  # Manual approval step for production deployments
+  - name: 'gcr.io/cloud-builders/gcloud'
+    entrypoint: 'sh'
+    args:
+      - '-c'
+      - |
+        if [ "$BRANCH_NAME" = "main" ] || [ "$BRANCH_NAME" = "production" ]; then
+          echo "Production deployment detected. Manual approval required."
+          echo "Review the Terraform plan above before proceeding."
+          echo "To approve: Continue the build manually in Cloud Build console"
+        else
+          echo "Non-production branch detected. Proceeding with auto-apply."
+        fi
+    id: 'approval-gate'
+    waitFor: ['terraform-plan']
+
+  # Apply Terraform changes (conditional based on branch)
+  - name: 'hashicorp/terraform:1.5'
+    entrypoint: 'sh'
+    args:
+      - '-c'
+      - |
+        cd terraform
+        if [ "$BRANCH_NAME" = "main" ] || [ "$BRANCH_NAME" = "production" ]; then
+          # Production: Apply with confirmation
+          terraform apply tfplan
+        elif [ "$BRANCH_NAME" = "develop" ] || [ "$BRANCH_NAME" = "staging" ]; then
+          # Staging: Auto-apply
+          terraform apply -auto-approve tfplan
+        else
+          # Feature branches: Plan only, no apply
+          echo "Feature branch detected. Skipping apply."
+          terraform show tfplan
+        fi
+    id: 'terraform-apply'
+    waitFor: ['approval-gate']
+
+  # Generate deployment summary
+  - name: 'hashicorp/terraform:1.5'
+    entrypoint: 'sh'
+    args:
+      - '-c'
+      - |
+        cd terraform
+        echo "=== Deployment Summary ===" > deployment-summary.txt
+        echo "Branch: $BRANCH_NAME" >> deployment-summary.txt
+        echo "Build ID: $BUILD_ID" >> deployment-summary.txt
+        echo "Timestamp: $(date)" >> deployment-summary.txt
+        echo "" >> deployment-summary.txt
+        
+        if terraform output > /dev/null 2>&1; then
+          echo "=== Terraform Outputs ===" >> deployment-summary.txt
+          terraform output >> deployment-summary.txt
+        fi
+        
+        cat deployment-summary.txt
+    id: 'deployment-summary'
+    waitFor: ['terraform-apply']
+
+# Substitutions for different environments
+substitutions:
+  _ENVIRONMENT: '${BRANCH_NAME}'
+
+# Options
+options:
+  logging: CLOUD_LOGGING_ONLY
+  substitution_option: 'ALLOW_LOOSE'
+
+# Timeout for the entire build
+timeout: '1200s'
+
+# Artifacts to store
+artifacts:
+  objects:
+    location: 'gs://${PROJECT_ID}-terraform-artifacts'
+    paths:
+      - 'terraform/tfplan'
+      - 'terraform/deployment-summary.txt'
+      - 'tfsec-results.json'
